@@ -69,7 +69,7 @@ function classify_AMD_beckman(eye_features) {
   const pigment = eye_features.has_pigmentary_abnormality;
   const otherLesions = eye_features.has_other_lesions;
 
-  let baseSeverity = "No apparent AMD signs";
+  let baseSeverity;
 
   if (!d || d === 0) {
     if (pigment) baseSeverity = "Indeterminate — pigment abnormality without drusen (clinical review needed)";

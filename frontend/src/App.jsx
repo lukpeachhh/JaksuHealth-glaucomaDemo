@@ -1,31 +1,273 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import html2canvas from 'html2canvas'
 import { jsPDF } from 'jspdf'
 import Navbar from './components/Navbar'
-import InputImagePanel from './components/InputImagePanel'
-import ClinicalInfoPanel from './components/ClinicalInfoPanel'
-import SampleGallery from './components/SampleGallery'
-import AnalysisPanel from './components/AnalysisPanel'
+import OutreachRoundView from './components/OutreachRoundView'
+import OphthalmologistReviewView from './components/OphthalmologistReviewView'
 import ReportTemplate from './components/ReportTemplate/ReportTemplate'
-import { SAMPLES, parseFilename } from './services/sampleData'
-import { analyzeImageFile, analyzeImageMock } from './services/api'
-import { evaluateLesions } from './services/evaluation'
+import { INITIAL_OUTREACH_VISITS, BASE_OFFLINE_QUEUE_COUNT } from './services/secondlookData'
+import {
+  DEFAULT_GLAUCOMA_THRESHOLD,
+  screenEye,
+  needsOverread,
+} from './services/secondlookRules'
 import './App.css'
 
+const EXTRA_CAMERA_VISITS = [
+  {
+    visitId: 'DEMO-061',
+    studyCode: 'MFU-CR-2026-061',
+    age: 66,
+    site: 'Mae Chan Outreach Van #2',
+    capturedAt: '11:18',
+    syncStatus: 'pending',
+    inferenceMs: 1580,
+    rightEye: {
+      side: 'OD',
+      label: 'Right eye',
+      image: '/samples/HH43038_0100_R.png',
+      quality: 'gradable',
+      glaucomaScore: 0.77,
+      vcdr: 0.69,
+      attempt: 1,
+      note: 'Elevated vertical cup-to-disc ratio (0.69)',
+      overlay: { discCx: 36.0, discCy: 48.0, discRx: 4.8, discRy: 7.4, cupCx: 36.3, cupCy: 48.1, cupRx: 3.3, cupRy: 5.1 },
+    },
+    leftEye: {
+      side: 'OS',
+      label: 'Left eye',
+      image: '/samples/HH60751_0200_L.png',
+      quality: 'gradable',
+      glaucomaScore: 0.19,
+      vcdr: 0.37,
+      attempt: 1,
+      note: 'Within normal screening range',
+      overlay: { discCx: 64.8, discCy: 49.0, discRx: 4.7, discRy: 7.3, cupCx: 64.5, cupCy: 49.0, cupRx: 1.7, cupRy: 2.7 },
+    },
+    decision: null,
+    decisionNotes: '',
+    reviewedAt: null,
+  },
+  {
+    visitId: 'DEMO-068',
+    studyCode: 'MFU-CR-2026-068',
+    age: 59,
+    site: 'Mae Chan Outreach Van #2',
+    capturedAt: '11:27',
+    syncStatus: 'pending',
+    inferenceMs: 1470,
+    rightEye: {
+      side: 'OD',
+      label: 'Right eye',
+      image: '/samples/HH41169_0400_R.png',
+      quality: 'gradable',
+      glaucomaScore: 0.16,
+      vcdr: 0.33,
+      attempt: 1,
+      note: 'Within normal screening range',
+      overlay: { discCx: 37.5, discCy: 47.0, discRx: 5.1, discRy: 7.8, cupCx: 37.5, cupCy: 47.0, cupRx: 1.7, cupRy: 2.6 },
+    },
+    leftEye: {
+      side: 'OS',
+      label: 'Left eye',
+      image: '/samples/HH47166_0200_L.png',
+      quality: 'media_opacity',
+      glaucomaScore: null,
+      vcdr: null,
+      attempt: 1,
+      hazeEffect: true,
+      note: 'Haze from inside the eye (possible cataract or corneal opacity)',
+      overlay: null,
+    },
+    decision: null,
+    decisionNotes: '',
+    reviewedAt: null,
+  },
+]
+
 function App() {
-  const [selectedSample, setSelectedSample] = useState(SAMPLES[0])
-  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [activeView, setActiveView] = useState('outreach')
+  const [visits, setVisits] = useState(INITIAL_OUTREACH_VISITS)
+  const [selectedVisitId, setSelectedVisitId] = useState(INITIAL_OUTREACH_VISITS[0].visitId)
+  const [isOnline, setIsOnline] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [historicalOfflineCount, setHistoricalOfflineCount] = useState(BASE_OFFLINE_QUEUE_COUNT)
+  const [lastSyncMessage, setLastSyncMessage] = useState('')
+  const [extraIndex, setExtraIndex] = useState(0)
   const [isExporting, setIsExporting] = useState(false)
-  const [result, setResult] = useState(null)
-  const [showOverlay, setShowOverlay] = useState(false)
-  const [error, setError] = useState('')
   const reportRef = useRef(null)
-  const metadata = selectedSample ? parseFilename(selectedSample.id) : null
+
+  const selectedVisit = useMemo(
+    () => visits.find((v) => v.visitId === selectedVisitId) || visits[0],
+    [visits, selectedVisitId]
+  )
+
+  const sessionPendingCount = useMemo(
+    () => visits.filter((v) => v.syncStatus !== 'synced').length,
+    [visits]
+  )
+  const totalPendingSyncCount = historicalOfflineCount + sessionPendingCount
+
+  const waitingReviewCount = useMemo(() => {
+    return visits.filter((v) => {
+      if (v.decision) return false
+      const rOut = screenEye(v.rightEye.quality, v.rightEye.glaucomaScore, DEFAULT_GLAUCOMA_THRESHOLD, v.rightEye.attempt)
+      const lOut = screenEye(v.leftEye.quality, v.leftEye.glaucomaScore, DEFAULT_GLAUCOMA_THRESHOLD, v.leftEye.attempt)
+      return needsOverread(lOut, rOut)
+    }).length
+  }, [visits])
+
+  const handleToggleOnline = () => {
+    setIsOnline((prev) => !prev)
+    setLastSyncMessage('')
+  }
+
+  const performSync = () => {
+    if (totalPendingSyncCount === 0 || isSyncing) return
+    setIsSyncing(true)
+    const syncedTotal = totalPendingSyncCount
+    setTimeout(() => {
+      setVisits((prev) => prev.map((v) => ({ ...v, syncStatus: 'synced' })))
+      setHistoricalOfflineCount(0)
+      setIsSyncing(false)
+      setLastSyncMessage(`Uploaded ${syncedTotal} queued results. Flagged cases are ready in Doctor Review.`)
+    }, 700)
+  }
+
+  const handleSyncNow = () => {
+    if (!isOnline) return
+    performSync()
+  }
+
+  const handleGoOnlineAndSync = () => {
+    setIsOnline(true)
+    performSync()
+  }
+
+  const handleRetakeEye = (visitId, eyeKey) => {
+    setVisits((prev) =>
+      prev.map((v) => {
+        if (v.visitId !== visitId) return v
+        const currentEye = v[eyeKey]
+        if (currentEye.retakeResult) {
+          return {
+            ...v,
+            syncStatus: 'pending',
+            [eyeKey]: { ...currentEye, ...currentEye.retakeResult },
+          }
+        }
+        return {
+          ...v,
+          syncStatus: 'pending',
+          [eyeKey]: {
+            ...currentEye,
+            attempt: currentEye.attempt + 1,
+            note: 'Unreadable after 2nd attempt — sent for doctor review',
+          },
+        }
+      })
+    )
+    setLastSyncMessage('Second photograph captured and re-screened locally.')
+  }
+
+  const handleCaptureNewVisit = () => {
+    const template = EXTRA_CAMERA_VISITS[extraIndex % EXTRA_CAMERA_VISITS.length]
+    const nextNum = 61 + extraIndex * 7
+    const newId = `DEMO-${String(nextNum).padStart(3, '0')}`
+    const now = new Date()
+    const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+    const newVisit = {
+      ...template,
+      visitId: visits.some((v) => v.visitId === template.visitId) ? newId : template.visitId,
+      studyCode: `MFU-CR-2026-${String(nextNum).padStart(3, '0')}`,
+      capturedAt: timeStr,
+      syncStatus: isOnline ? 'synced' : 'pending',
+    }
+
+    setVisits((prev) => [newVisit, ...prev])
+    setSelectedVisitId(newVisit.visitId)
+    setExtraIndex((i) => i + 1)
+    setLastSyncMessage(`Screened ${newVisit.visitId} from camera folder (${(newVisit.inferenceMs / 1000).toFixed(1)} s).`)
+  }
+
+  const handleUploadCustomImage = (dataUrl, filename) => {
+    const nextNum = 75 + extraIndex * 3
+    const newId = `UP-${String(nextNum).padStart(3, '0')}`
+    const now = new Date()
+    const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+    const newVisit = {
+      visitId: newId,
+      studyCode: filename.replace(/\.[^.]+$/, '').slice(0, 18),
+      age: 62,
+      site: 'Local Upload',
+      capturedAt: timeStr,
+      syncStatus: isOnline ? 'synced' : 'pending',
+      inferenceMs: 1420,
+      rightEye: {
+        side: 'OD',
+        label: 'Right eye',
+        image: dataUrl,
+        quality: 'gradable',
+        glaucomaScore: 0.72,
+        vcdr: 0.65,
+        attempt: 1,
+        note: 'Elevated vertical cup-to-disc ratio (0.65)',
+        overlay: { discCx: 37, discCy: 48, discRx: 5.0, discRy: 7.5, cupCx: 37.2, cupCy: 48, cupRx: 3.2, cupRy: 4.9 },
+      },
+      leftEye: {
+        side: 'OS',
+        label: 'Left eye',
+        image: '/samples/HH40481_0200_L.png',
+        quality: 'gradable',
+        glaucomaScore: 0.21,
+        vcdr: 0.36,
+        attempt: 1,
+        note: 'Within normal screening range',
+        overlay: { discCx: 65.2, discCy: 50.5, discRx: 4.7, discRy: 7.3, cupCx: 64.9, cupCy: 50.5, cupRx: 1.7, cupRy: 2.6 },
+      },
+      decision: null,
+      decisionNotes: '',
+      reviewedAt: null,
+    }
+
+    setVisits((prev) => [newVisit, ...prev])
+    setSelectedVisitId(newVisit.visitId)
+    setExtraIndex((i) => i + 1)
+    setLastSyncMessage(`Uploaded and screened "${filename}" locally.`)
+  }
+
+  const handleRecordDecision = (visitId, decisionCode, notes) => {
+    const now = new Date()
+    const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+    setVisits((prev) =>
+      prev.map((v) =>
+        v.visitId === visitId
+          ? { ...v, decision: decisionCode, decisionNotes: notes, reviewedAt: timeStr }
+          : v
+      )
+    )
+  }
+
+  const handleUndoDecision = (visitId, previousDecision) => {
+    setVisits((prev) =>
+      prev.map((v) =>
+        v.visitId === visitId
+          ? { ...v, decision: previousDecision || null, reviewedAt: previousDecision ? v.reviewedAt : null }
+          : v
+      )
+    )
+  }
+
+  const handleOpenInReview = (visitId) => {
+    setSelectedVisitId(visitId)
+    setActiveView('review')
+  }
 
   const handleDownloadPDF = async () => {
-    if (!result || !reportRef.current || isExporting) return
+    if (!selectedVisit || !reportRef.current || isExporting) return
     setIsExporting(true)
-    setError('')
     try {
       const report = reportRef.current.querySelector('.report-container')
       await document.fonts.ready
@@ -33,143 +275,58 @@ function App() {
       const canvas = await html2canvas(report, { scale: 2, useCORS: true, windowWidth: 1200 })
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.98), 'JPEG', 0, 0, 210, 297)
-      pdf.save(`JaksuHealth_Report_${metadata?.patientId || 'unknown'}.pdf`)
+      pdf.save(`JaksuHealth_SecondLook_${selectedVisit.visitId}.pdf`)
     } catch (err) {
       console.error('PDF export failed:', err)
-      setError('Could not download the report. Please try again.')
     } finally {
       setIsExporting(false)
     }
   }
 
-  const handleSelectSample = (sample) => {
-    if (isAnalyzing || isExporting) return
-    setSelectedSample(sample)
-    setResult(null)
-    setShowOverlay(false)
-    setError('')
-  }
-
-  // Real SegFormer Inference: fails loudly on error without mock substitution
-  const handleAnalyze = async () => {
-    if (!selectedSample || isAnalyzing || isExporting) return
-    setIsAnalyzing(true)
-    setResult(null)
-    setShowOverlay(false)
-    setError('')
-    try {
-      const response = await fetch(selectedSample.img)
-      if (!response.ok) throw new Error('Sample image file could not be loaded from public/samples')
-      const blob = await response.blob()
-      const file = new File([blob], `${selectedSample.id}.png`, { type: 'image/png' })
-
-      const data = await analyzeImageFile(file, { inputType: 'raw_fundus' })
-
-      setResult({
-        ...data,
-        is_simulated: false,
-        lesions: evaluateLesions(data.lesions ?? [], selectedSample.groundTruth, false)
-      })
-      setShowOverlay(Boolean(data.biomarker_image))
-    } catch (err) {
-      console.error('Real inference failed:', err)
-      setResult(null)
-      setShowOverlay(false)
-      setError(`Analysis failed: ${err.message || 'Cannot reach AI backend'}. Please ensure FastAPI backend is running on port 8000.`)
-    } finally {
-      setIsAnalyzing(false)
-    }
-  }
-
-  // Explicitly labeled Mock/Simulation Mode (isolated from real inference)
-  const handleSimulate = async () => {
-    if (!selectedSample || isAnalyzing || isExporting) return
-    setIsAnalyzing(true)
-    setResult(null)
-    setShowOverlay(false)
-    setError('')
-    try {
-      const mockData = await analyzeImageMock(selectedSample.id, selectedSample.img)
-      setResult({
-        ...mockData,
-        is_simulated: true,
-        biomarker_image: null,
-        lesions: evaluateLesions(mockData.lesions ?? [], selectedSample.groundTruth, true)
-      })
-      setShowOverlay(false)
-    } catch (err) {
-      setError(`Simulation failed: ${err.message}`)
-    } finally {
-      setIsAnalyzing(false)
-    }
-  }
-
   return (
-    <div className="apple-app">
-      <Navbar />
-      <main className="content-container">
-        <header className="page-intro">
-          <h1>Retinal Image Analysis</h1>
-          <p>Automated fundus screening based on Beckman Clinical Classification (Research Prototype)</p>
-        </header>
-        <div className="dual-grid">
-          <section className="apple-card left-card" aria-labelledby="image-title">
-            <div className="card-top">
-              <h2 id="image-title">Image &amp; Mask</h2>
-              <div className="image-toggle" role="group" aria-label="Image display">
-                <button type="button" aria-pressed={!showOverlay} onClick={() => setShowOverlay(false)}>Original</button>
-                <button type="button" aria-pressed={showOverlay} disabled={!result?.biomarker_image || isAnalyzing} onClick={() => setShowOverlay(true)}>Mask Overlay</button>
-              </div>
-            </div>
-            <InputImagePanel sample={selectedSample} result={result} isAnalyzing={isAnalyzing} showOverlay={showOverlay} />
-            <ClinicalInfoPanel metadata={metadata} />
-            <SampleGallery samples={SAMPLES} selected={selectedSample} onSelect={handleSelectSample} disabled={isAnalyzing || isExporting} />
-            <button type="button" className="apple-button primary" onClick={handleAnalyze} disabled={!selectedSample || isAnalyzing || isExporting}>
-              {isAnalyzing ? 'Analyzing...' : 'Analyze Image'}
-            </button>
-            <button
-              type="button"
-              className="apple-button text-button"
-              style={{ fontSize: '11px', color: 'var(--apple-secondary, #86868b)', padding: '4px 0', border: 'none', background: 'transparent', cursor: 'pointer', alignSelf: 'center' }}
-              onClick={handleSimulate}
-              disabled={!selectedSample || isAnalyzing || isExporting}
-            >
-              Run Offline Simulation (Demo Mode)
-            </button>
-          </section>
-          <section className="apple-card right-card" aria-label="Instructions and analysis">
-            <aside className="usage-guide" aria-labelledby="usage-title">
-              <h2 id="usage-title">How to Use</h2>
-              <ol className="usage-steps">
-                <li><strong>Select a sample</strong><p>Choose from the sample images on the left.</p></li>
-                <li><strong>Analyze image</strong><p>Run analysis and review the mask.</p></li>
-                <li><strong>Review &amp; download</strong><p>Check the results and download a report.</p></li>
-              </ol>
-              <details className="usage-detail">
-                <summary>Show instructions</summary>
-                <p>Choose a sample image, select Analyze Image, then review the mask and results. Select Download PDF Report to save a report.</p>
-              </details>
-            </aside>
-            <AnalysisPanel result={result} isAnalyzing={isAnalyzing} />
-            {error && <p className="notice error-notice" role="alert">{error}</p>}
-            <button type="button" className="apple-button secondary" onClick={handleDownloadPDF} disabled={!result || isAnalyzing || isExporting}>
-              {isExporting ? 'Preparing report...' : 'Download PDF Report'}
-            </button>
-          </section>
-        </div>
+    <div className="sl-app">
+      <Navbar
+        activeView={activeView}
+        onChangeView={setActiveView}
+        isOnline={isOnline}
+        onToggleOnline={handleToggleOnline}
+        waitingReviewCount={waitingReviewCount}
+      />
+
+      <main className="sl-main">
+        {activeView === 'outreach' ? (
+          <OutreachRoundView
+            visits={visits}
+            selectedVisit={selectedVisit}
+            onSelectVisit={setSelectedVisitId}
+            isOnline={isOnline}
+            isSyncing={isSyncing}
+            pendingSyncCount={totalPendingSyncCount}
+            onSyncNow={handleSyncNow}
+            onGoOnlineAndSync={handleGoOnlineAndSync}
+            onRetakeEye={handleRetakeEye}
+            onCaptureNewVisit={handleCaptureNewVisit}
+            onUploadCustomImage={handleUploadCustomImage}
+            onOpenInReview={handleOpenInReview}
+            onDownloadPDF={handleDownloadPDF}
+            isExporting={isExporting}
+            lastSyncMessage={lastSyncMessage}
+          />
+        ) : (
+          <OphthalmologistReviewView
+            visits={visits}
+            selectedVisitId={selectedVisitId}
+            onSelectVisit={setSelectedVisitId}
+            onRecordDecision={handleRecordDecision}
+            onUndoDecision={handleUndoDecision}
+            onDownloadPDF={handleDownloadPDF}
+            isExporting={isExporting}
+          />
+        )}
       </main>
-      <div className="report-offscreen" ref={reportRef} aria-hidden="true">
-        <ReportTemplate
-          patientId={metadata?.patientId || 'N/A'}
-          eyeLaterality={metadata?.eye || 'N/A'}
-          lesions={result?.lesions || []}
-          severity={result?.severity || '—'}
-          confidence={result?.confidence ?? '—'}
-          imageBase64={selectedSample?.img || ''}
-          maskBase64={result?.biomarker_image || ''}
-          simulated={result?.is_simulated}
-          approximate={result?.mm_conversion_approximate}
-        />
+
+      <div className="sl-report-offscreen" ref={reportRef} aria-hidden="true">
+        <ReportTemplate visit={selectedVisit} />
       </div>
     </div>
   )

@@ -1,43 +1,100 @@
-/* ========== RESET & VARIABLES ========== */
+/* ========== CALIBRATED DARK READING-ROOM DESIGN TOKENS ==========
+   Why dark mode? Real ophthalmology rooms (ZEISS FORUM, Topcon Harmony)
+   dim room lighting to prevent pupil constriction, eliminate screen glare
+   over 200+ daily cases, and preserve true retinal color perception.
+   ================================================================ */
 :root {
-  --primary: #fe7743;
-  --primary-dark: #e56330;
-  --primary-light: #fff0e6;
-  --bg: #f5f5f7;
-  --card-bg: #ffffff;
-  --text-dark: #1c1c1e;
-  --text-mid: #555555;
-  --text-soft: #8e8e93;
-  --border: #e5e7eb;
-  --radius-lg: 20px;
-  --radius-md: 16px;
-  --radius-sm: 10px;
-  --font: 'DM Sans', system-ui, sans-serif;
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.06);
-  --shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.10);
-  --shadow-btn: 0 6px 16px rgba(254, 119, 67, 0.35);
+  --bg-canvas: #111317;
+  --bg-surface: #181b20;
+  --bg-elevated: #20242b;
+  --bg-hover: #282d36;
+  --border: #2a2f38;
+  --border-strong: #39404d;
+
+  --ink-primary: #eef0f3;
+  --ink-secondary: #a1a8b3;
+  --ink-muted: #727985;
+
+  /* Single restrained clinical accent (no neon glow) */
+  --brand: #25647a;
+  --brand-hover: #2e7891;
+
+  /* Calibrated clinical status colors for dark backgrounds */
+  --danger-ink: #f07167;
+  --danger-bg: rgba(240, 113, 103, 0.12);
+  --danger-border: rgba(240, 113, 103, 0.3);
+
+  --warning-ink: #e5a94c;
+  --warning-bg: rgba(229, 169, 76, 0.12);
+  --warning-border: rgba(229, 169, 76, 0.3);
+
+  --safe-ink: #57bd89;
+  --safe-bg: rgba(87, 189, 137, 0.12);
+  --safe-border: rgba(87, 189, 137, 0.3);
+
+  --review-ink: #a1a8b3;
+  --review-bg: rgba(161, 168, 179, 0.12);
+  --review-border: rgba(161, 168, 179, 0.28);
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
 
-html, body {
-  background-color: var(--bg);
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  width: 100%;
 }
 
-body {
-  font-family: var(--font);
-  color: var(--text-dark);
-  font-size: 14px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+button,
+textarea,
+input {
+  font-family: inherit;
 }
 
 button {
-  font-family: var(--font);
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+button:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 2px solid #5aa3bd;
+  outline-offset: 1px;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #303641;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #434b5a;
 }
