@@ -1,0 +1,49 @@
+/* Print layout using the same palette and shapes as the app. Glass is drawn as solid white:
+   blur does not survive printing, and 14.6cm is too small for it to read. */
+html:has(.df-figure),
+body:has(.df-figure) { background: #fff; }
+
+.df-figure { width: 680px; background: #fff; color: var(--ink-primary); font: 14.5px/1.3 var(--font-sans); }
+.df-figure h2 { font-size: 16px; letter-spacing: -0.01em; }
+.df-figure p { color: var(--ink-secondary); }
+.df-figure b { color: var(--ink-primary); }
+.df-figure figcaption { padding-top: 7px; font-size: 13px; color: var(--ink-secondary); }
+
+.df-screen { padding: 9px; border-radius: 20px; background: var(--bg-canvas); border: 1px solid #d5d5da; }
+.df-head { display: flex; align-items: center; gap: 9px; padding: 6px 8px 6px 12px; border-radius: 99px; background: #fff; box-shadow: 0 2px 8px rgba(28, 28, 30, 0.08); font-size: 14px; color: var(--ink-secondary); }
+.df-head img { width: 24px; height: 24px; }
+.df-head b { font-size: 16px; }
+.df-head strong { margin-left: auto; padding: 4px 11px; border-radius: 99px; background: #7b3f00; color: #fff; font-size: 12.5px; }
+
+/* Square crop of the 3:2 photograph; the viewer's percentage outlines stay aligned. */
+.df-photo { position: relative; aspect-ratio: 1; overflow: hidden; background: #000; border-radius: 11px; }
+.df-photo-frame { position: absolute; top: 0; left: -25%; width: 150%; height: 100%; }
+.df-photo .sl-viewport { border-radius: 0; }
+.df-photo .sl-eye-tag { display: none; }
+
+.df-visit { display: flex; justify-content: space-between; padding: 9px 12px 8px; font-size: 15px; }
+.df-eyes { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.df-eye { display: grid; grid-template-columns: 144px 1fr; gap: 10px; padding: 10px; border-radius: 16px; background: #fff; }
+.df-eye-text { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.df-figure .df-outcome { padding: 4px 9px; border-radius: 12px; font-size: 14px; font-weight: 700; letter-spacing: -0.02em; }
+.df-figure .df-outcome.is-danger { background: var(--danger-bg); color: var(--danger-ink); }
+.df-figure .df-outcome.is-warning { background: var(--warning-bg); color: var(--warning-ink); }
+.df-figure .df-next { margin-top: 9px; padding: 9px 13px; border-radius: 13px; background: #fff; color: var(--ink-primary); }
+
+.df-review { display: grid; grid-template-columns: 198px 1fr; gap: 9px; margin-top: 9px; }
+.df-review aside,
+.df-case-card { border-radius: 16px; background: #fff; }
+.df-review aside { padding: 9px 7px 5px; }
+.df-review aside h2 { padding: 0 8px 5px; }
+.df-case { display: grid; gap: 2px; margin-bottom: 1px; padding: 5px 8px; border-radius: 10px; }
+.df-case small { font-size: 13px; color: var(--ink-secondary); }
+.df-case.is-selected { background: var(--bg-canvas); }
+.df-case.is-selected span { font-weight: 700; }
+.df-case-card { display: grid; grid-template-columns: 190px 1fr; gap: 14px; padding: 10px 14px 9px 10px; }
+.df-reading > p { margin-top: 6px; font-size: 13px; }
+.df-inset-photo { position: relative; }
+.df-inset-photo .is-close-up { position: absolute; left: 6px; bottom: 6px; width: 38%; border: 2px solid #fff; border-radius: 11px; }
+.df-decision { display: flex; flex-direction: column; gap: 9px; padding-top: 3px; }
+.df-figure .df-ai { color: var(--ink-primary); }
+.df-button { padding: 9px; border-radius: 99px; box-shadow: inset 0 0 0 1.5px #b9b9c0; font-weight: 600; text-align: center; }
+.df-button.is-primary { background: var(--brand-fill); color: #fff; box-shadow: none; }

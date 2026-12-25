@@ -4,6 +4,8 @@
  * from AI models so physicians can inspect and audit every threshold.
  */
 
+// Placeholder for the mockup. The real cut-off applies to the glaucoma score (not the
+// cup-to-disc ratio) and will be set on validation images at 95% specificity.
 export const DEFAULT_GLAUCOMA_THRESHOLD = 0.5
 
 export const OUTCOME_META = {
@@ -12,7 +14,7 @@ export const OUTCOME_META = {
     label: 'Glaucoma Suspect',
     shortLabel: 'Glaucoma',
     tone: 'danger',
-    description: 'Elevated vertical cup-to-disc ratio or glaucoma risk score above referral threshold.',
+    description: 'Clear image with a glaucoma score at or above the referral threshold.',
   },
   MEDIA_OPACITY_SUSPECT: {
     code: 'MEDIA_OPACITY_SUSPECT',
@@ -109,6 +111,14 @@ export function screenEye(quality, glaucomaScore, threshold = DEFAULT_GLAUCOMA_T
     return 'HUMAN_REVIEW'
   }
   return glaucomaScore >= threshold ? 'GLAUCOMA_SUSPECT' : 'NO_REFERRAL'
+}
+
+/**
+ * Single-key shortcuts record clinical decisions, so browser combinations (Ctrl+1 switches tab,
+ * Ctrl+R reloads) and held-down keys must never count as one.
+ */
+export function isPlainShortcut({ ctrlKey, metaKey, altKey, repeat }) {
+  return !ctrlKey && !metaKey && !altKey && !repeat
 }
 
 /**

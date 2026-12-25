@@ -1,462 +1,140 @@
 /**
- * JaksuHealth SecondLook — Realistic Hospital & Outreach Round Dataset
- * Uses real 3:2 retinal fundus photographs from /public/samples/ with
- * optic disc & cup coordinates aligned to each photograph's optic nerve head.
+ * JaksuHealth SecondLook — concept mockup dataset.
+ *
+ * The photographs are real fundus images from /public/samples. Everything else
+ * (visit, age, site, scores, cup-to-disc ratios, outlines) is INVENTED for the
+ * mockup. None of it is model output or a finding about the person photographed.
+ *
+ * Eye side follows anatomy, not the file name: in an unmirrored fundus photograph
+ * the optic disc sits on the right of the image for a right eye, and on the left
+ * for a left eye. The _R / _L suffixes in /public/samples say the opposite.
  */
 
-const OD_IMGS = {
-  glaucoma1: {
-    image: '/samples/HH36895_0100_R.png',
-    overlay: { discCx: 37.2, discCy: 46.5, discRx: 4.9, discRy: 7.4, cupCx: 37.5, cupCy: 46.6, cupRx: 3.4, cupRy: 5.2 },
-  },
-  glaucoma2: {
-    image: '/samples/HH43038_0100_R.png',
-    overlay: { discCx: 36.0, discCy: 48.0, discRx: 4.8, discRy: 7.4, cupCx: 36.3, cupCy: 48.1, cupRx: 3.2, cupRy: 5.0 },
-  },
-  hazy: {
-    image: '/samples/HH35305_0400_R.png',
-    overlay: null,
-  },
-  normal1: {
-    image: '/samples/HH41169_0400_R.png',
-    overlay: { discCx: 37.5, discCy: 47.0, discRx: 5.1, discRy: 7.8, cupCx: 37.5, cupCy: 47.0, cupRx: 1.7, cupRy: 2.5 },
-  },
-  captureErr1: {
-    image: '/samples/HH36548_0400_R.png',
-    overlay: null,
-  },
-  captureErr2: {
-    image: '/samples/HH35224_0400_R.png',
-    overlay: null,
-  },
+// Disc ellipse, hand-placed on each photograph, in % of image width / height.
+const PHOTOS = {
+  // Disc on the right of the image: right eyes
+  od40146: { file: 'HH40146_0200_L', disc: { cx: 66.5, cy: 50.4, rx: 5.1, ry: 7.9 } },
+  od40481: { file: 'HH40481_0200_L', disc: { cx: 65.1, cy: 51.0, rx: 4.0, ry: 7.3 } },
+  od47166: { file: 'HH47166_0200_L', disc: { cx: 64.8, cy: 51.3, rx: 3.8, ry: 6.5 } },
+  od60751: { file: 'HH60751_0200_L', disc: { cx: 64.3, cy: 48.5, rx: 4.7, ry: 6.4 } },
+  od61365: { file: 'HH61365_0200_L', disc: { cx: 68.8, cy: 52.7, rx: 4.9, ry: 7.3 } },
+  // Disc on the left of the image: left eyes
+  os36895: { file: 'HH36895_0100_R', disc: { cx: 37.2, cy: 46.2, rx: 4.7, ry: 7.0 } },
+  os43038: { file: 'HH43038_0100_R', disc: { cx: 36.3, cy: 48.3, rx: 3.9, ry: 7.2 } },
+  os35305: { file: 'HH35305_0400_R', disc: null },
+  os35224: { file: 'HH35224_0400_R', disc: null },
 }
 
-const OS_IMGS = {
-  hazy: {
-    image: '/samples/HH40146_0200_L.png',
-    overlay: null,
-  },
-  normal1: {
-    image: '/samples/HH40481_0200_L.png',
-    overlay: { discCx: 65.2, discCy: 50.5, discRx: 4.7, discRy: 7.3, cupCx: 64.9, cupCy: 50.5, cupRx: 1.7, cupRy: 2.6 },
-  },
-  normal2: {
-    image: '/samples/HH47166_0200_L.png',
-    overlay: { discCx: 65.2, discCy: 51.0, discRx: 4.7, discRy: 7.3, cupCx: 64.9, cupCy: 51.0, cupRx: 1.6, cupRy: 2.5 },
-  },
-  normal3: {
-    image: '/samples/HH60751_0200_L.png',
-    overlay: { discCx: 64.8, discCy: 49.0, discRx: 4.7, discRy: 7.3, cupCx: 64.4, cupCy: 49.0, cupRx: 1.9, cupRy: 3.0 },
-  },
-  normal4: {
-    image: '/samples/HH61365_0200_L.png',
-    overlay: { discCx: 68.0, discCy: 51.5, discRx: 4.8, discRy: 7.4, cupCx: 67.6, cupCy: 51.5, cupRx: 1.7, cupRy: 2.6 },
-  },
-  glaucoma1: {
-    image: '/samples/HH40481_0200_L.png',
-    overlay: { discCx: 65.2, discCy: 50.5, discRx: 4.7, discRy: 7.3, cupCx: 65.0, cupCy: 50.5, cupRx: 3.3, cupRy: 5.1 },
-  },
+/** Outlines whose heights always give exactly the ratio shown on screen. */
+export function outlinesFor(disc, vcdr) {
+  if (!disc || vcdr === null || vcdr === undefined) return null
+  return {
+    discCx: disc.cx,
+    discCy: disc.cy,
+    discRx: disc.rx,
+    discRy: disc.ry,
+    cupCx: disc.cx,
+    cupCy: disc.cy,
+    cupRx: disc.rx * vcdr,
+    cupRy: disc.ry * vcdr,
+  }
+}
+
+function makeEye(photoKey, fields) {
+  const photo = PHOTOS[photoKey]
+  const isRight = photoKey.startsWith('od')
+  return {
+    side: isRight ? 'OD' : 'OS',
+    label: isRight ? 'Right eye' : 'Left eye',
+    image: `/samples/${photo.file}.png`,
+    attempt: 1,
+    ...fields,
+    overlay: outlinesFor(photo.disc, fields.vcdr),
+  }
+}
+
+const graded = (photoKey, glaucomaScore, vcdr, extra = {}) =>
+  makeEye(photoKey, {
+    quality: 'gradable',
+    glaucomaScore,
+    vcdr,
+    note: `Vertical cup-to-disc ratio ${vcdr.toFixed(2)}`,
+    ...extra,
+  })
+
+const hazy = (photoKey, extra = {}) =>
+  makeEye(photoKey, {
+    quality: 'media_opacity',
+    glaucomaScore: null,
+    vcdr: null,
+    note: 'Haze from inside the eye',
+    ...extra,
+  })
+
+// blurEffect is a CSS blur that imitates a bad shot; the photograph itself is sharper.
+const badShot = (photoKey, extra = {}) =>
+  makeEye(photoKey, {
+    quality: 'capture_error',
+    glaucomaScore: null,
+    vcdr: null,
+    blurEffect: true,
+    note: 'Out of focus: ask the patient to sit steady and retake the photograph',
+    ...extra,
+  })
+
+// Generic names: a real place or study number would suggest that a pilot has taken place.
+const VAN = 'Van 2'
+const HOSPITAL = 'Hospital A'
+
+function makeVisit(number, age, site, capturedAt, syncStatus, rightEye, leftEye, review = {}) {
+  return {
+    visitId: `DEMO-${number}`,
+    age,
+    site,
+    capturedAt,
+    syncStatus,
+    rightEye,
+    leftEye,
+    decision: null,
+    decisionNotes: '',
+    reviewedAt: null,
+    ...review,
+  }
 }
 
 export const INITIAL_OUTREACH_VISITS = [
-  {
-    visitId: 'DEMO-014',
-    studyCode: 'CR-2026-014',
-    age: 63,
-    site: 'Mae Chan Van #2',
-    capturedAt: '09:42',
-    syncStatus: 'pending',
-    inferenceMs: 1840,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.glaucoma1,
-      quality: 'gradable',
-      glaucomaScore: 0.84,
-      vcdr: 0.71,
-      attempt: 1,
-      note: 'Vertical cup-to-disc ratio 0.71',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.hazy,
-      quality: 'media_opacity',
-      glaucomaScore: null,
-      vcdr: null,
-      attempt: 1,
-      hazeEffect: true,
-      note: 'Haze from inside the eye (possible cataract or corneal opacity)',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-022',
-    studyCode: 'CR-2026-022',
-    age: 71,
-    site: 'Mae Chan Van #2',
-    capturedAt: '09:47',
-    syncStatus: 'synced',
-    inferenceMs: 1620,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.glaucoma2,
-      quality: 'gradable',
-      glaucomaScore: 0.79,
-      vcdr: 0.68,
-      attempt: 1,
-      note: 'Vertical cup-to-disc ratio 0.68',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.21,
-      vcdr: 0.36,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-031',
-    studyCode: 'CR-2026-031',
-    age: 58,
-    site: 'Chiang Saen Hospital',
-    capturedAt: '09:53',
-    syncStatus: 'synced',
-    inferenceMs: 1410,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.captureErr1,
-      quality: 'capture_error',
-      glaucomaScore: null,
-      vcdr: null,
-      attempt: 2,
-      blurEffect: true,
-      note: 'Unreadable after 2nd attempt — routed for manual review',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal2,
-      quality: 'gradable',
-      glaucomaScore: 0.18,
-      vcdr: 0.34,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-040',
-    studyCode: 'CR-2026-040',
-    age: 74,
-    site: 'Chiang Saen Hospital',
-    capturedAt: '10:01',
-    syncStatus: 'synced',
-    inferenceMs: 1710,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.hazy,
-      quality: 'media_opacity',
-      glaucomaScore: null,
-      vcdr: null,
-      attempt: 1,
-      hazeEffect: true,
-      note: 'Haze from inside the eye (possible cataract or corneal opacity)',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal3,
-      quality: 'gradable',
-      glaucomaScore: 0.24,
-      vcdr: 0.41,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-053',
-    studyCode: 'CR-2026-053',
-    age: 67,
-    site: 'Mae Chan Van #2',
-    capturedAt: '10:08',
-    syncStatus: 'pending',
-    inferenceMs: 1490,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.captureErr2,
-      quality: 'capture_error',
-      glaucomaScore: null,
-      vcdr: null,
-      attempt: 1,
-      blurEffect: true,
-      note: 'Out of focus — ask patient to sit steady and retake photograph',
-      retakeResult: {
-        ...OD_IMGS.glaucoma2,
-        quality: 'gradable',
-        glaucomaScore: 0.74,
-        vcdr: 0.66,
-        attempt: 2,
-        blurEffect: false,
-        note: 'Vertical cup-to-disc ratio 0.66 (Attempt 2)',
-      },
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.22,
-      vcdr: 0.38,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-058',
-    studyCode: 'CR-2026-058',
-    age: 69,
-    site: 'Mae Chan Van #2',
-    capturedAt: '10:14',
-    syncStatus: 'pending',
-    inferenceMs: 1590,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.26,
-      vcdr: 0.40,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.glaucoma1,
-      quality: 'gradable',
-      glaucomaScore: 0.81,
-      vcdr: 0.70,
-      attempt: 1,
-      note: 'Vertical cup-to-disc ratio 0.70',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-062',
-    studyCode: 'CR-2026-062',
-    age: 54,
-    site: 'Mae Chan Van #2',
-    capturedAt: '10:19',
-    syncStatus: 'pending',
-    inferenceMs: 1480,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.14,
-      vcdr: 0.32,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal4,
-      quality: 'gradable',
-      glaucomaScore: 0.19,
-      vcdr: 0.35,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-065',
-    studyCode: 'CR-2026-065',
-    age: 61,
-    site: 'Chiang Saen Hospital',
-    capturedAt: '10:24',
-    syncStatus: 'synced',
-    inferenceMs: 1510,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.17,
-      vcdr: 0.34,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal2,
-      quality: 'gradable',
-      glaucomaScore: 0.20,
-      vcdr: 0.37,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-071',
-    studyCode: 'CR-2026-071',
-    age: 76,
-    site: 'Chiang Saen Hospital',
-    capturedAt: '10:29',
-    syncStatus: 'synced',
-    inferenceMs: 1650,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.glaucoma1,
-      quality: 'gradable',
-      glaucomaScore: 0.88,
-      vcdr: 0.74,
-      attempt: 1,
-      note: 'Vertical cup-to-disc ratio 0.74',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.glaucoma1,
-      quality: 'gradable',
-      glaucomaScore: 0.76,
-      vcdr: 0.67,
-      attempt: 1,
-      note: 'Vertical cup-to-disc ratio 0.67',
-    },
+  // HH35305 is hazy as photographed, so no haze effect is added to it.
+  makeVisit('014', 63, VAN, '09:42', 'pending', graded('od40146', 0.84, 0.71), hazy('os35305')),
+  makeVisit('022', 71, VAN, '09:47', 'synced', graded('od60751', 0.79, 0.68), graded('os43038', 0.21, 0.36)),
+  makeVisit('031', 58, HOSPITAL, '09:53', 'synced',
+    badShot('od47166', { attempt: 2, note: 'Unreadable after 2nd attempt, sent for human review' }),
+    graded('os36895', 0.18, 0.34)),
+  makeVisit('040', 74, HOSPITAL, '10:01', 'synced',
+    hazy('od61365', { hazeEffect: true }), graded('os43038', 0.24, 0.41)),
+  makeVisit('053', 67, VAN, '10:08', 'pending',
+    graded('od40481', 0.22, 0.38),
+    badShot('os35224', {
+      retakeResult: { ...graded('os43038', 0.74, 0.66), attempt: 2, blurEffect: false },
+    })),
+  makeVisit('058', 69, VAN, '10:14', 'pending', graded('od47166', 0.26, 0.4), graded('os36895', 0.81, 0.7)),
+  makeVisit('062', 54, VAN, '10:19', 'pending', graded('od40481', 0.14, 0.32), graded('os43038', 0.19, 0.35)),
+  makeVisit('065', 61, HOSPITAL, '10:24', 'synced', graded('od47166', 0.17, 0.34), graded('os36895', 0.2, 0.37)),
+  makeVisit('071', 76, HOSPITAL, '10:29', 'synced', graded('od61365', 0.88, 0.74), graded('os43038', 0.76, 0.67), {
     decision: 'CALL_TO_HOSPITAL',
     decisionNotes: 'Bilateral vertical cupping, refer for IOP and OCT workup.',
     reviewedAt: '10:42',
-  },
-  {
-    visitId: 'DEMO-074',
-    studyCode: 'CR-2026-074',
-    age: 52,
-    site: 'Mae Chan Van #2',
-    capturedAt: '10:33',
-    syncStatus: 'synced',
-    inferenceMs: 1440,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.12,
-      vcdr: 0.30,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal3,
-      quality: 'gradable',
-      glaucomaScore: 0.15,
-      vcdr: 0.33,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
-  {
-    visitId: 'DEMO-079',
-    studyCode: 'CR-2026-079',
-    age: 68,
-    site: 'Chiang Saen Hospital',
-    capturedAt: '10:38',
-    syncStatus: 'synced',
-    inferenceMs: 1570,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.glaucoma2,
-      quality: 'gradable',
-      glaucomaScore: 0.54,
-      vcdr: 0.56,
-      attempt: 1,
-      note: 'Borderline vertical cup-to-disc ratio 0.56',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal4,
-      quality: 'gradable',
-      glaucomaScore: 0.25,
-      vcdr: 0.48,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
+  }),
+  makeVisit('074', 52, VAN, '10:33', 'synced', graded('od40481', 0.12, 0.3), graded('os36895', 0.15, 0.33)),
+  makeVisit('079', 68, HOSPITAL, '10:38', 'synced', graded('od60751', 0.54, 0.56), graded('os43038', 0.25, 0.48), {
     decision: 'NO_REFERRAL_NEEDED',
     decisionNotes: 'Physiologic large disc, symmetric rim intact. Routine annual follow-up.',
     reviewedAt: '10:51',
-  },
-  {
-    visitId: 'DEMO-083',
-    studyCode: 'CR-2026-083',
-    age: 64,
-    site: 'Mae Chan Van #2',
-    capturedAt: '10:44',
-    syncStatus: 'pending',
-    inferenceMs: 1520,
-    rightEye: {
-      side: 'OD',
-      label: 'Right eye',
-      ...OD_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.18,
-      vcdr: 0.35,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    leftEye: {
-      side: 'OS',
-      label: 'Left eye',
-      ...OS_IMGS.normal1,
-      quality: 'gradable',
-      glaucomaScore: 0.16,
-      vcdr: 0.33,
-      attempt: 1,
-      note: 'Within screening threshold',
-    },
-    decision: null,
-    decisionNotes: '',
-    reviewedAt: null,
-  },
+  }),
+  makeVisit('083', 64, VAN, '10:44', 'pending', graded('od47166', 0.18, 0.35), graded('os36895', 0.16, 0.33)),
 ]
 
-// Historical visits already stored in local SQLite waiting to sync (total starts at 14)
-export const BASE_OFFLINE_QUEUE_COUNT = 9
+// Visits the "Capture next" button steps through.
+export const EXTRA_CAMERA_VISITS = [
+  makeVisit('091', 66, VAN, '11:18', 'pending', graded('od40146', 0.77, 0.69), graded('os36895', 0.19, 0.37)),
+  makeVisit('098', 59, VAN, '11:27', 'pending', graded('od61365', 0.16, 0.33), hazy('os35305')),
+]

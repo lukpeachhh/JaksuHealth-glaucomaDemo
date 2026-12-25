@@ -4,9 +4,19 @@ import {
   verticalCDR,
   screenEye,
   needsOverread,
+  isPlainShortcut,
   getVisitNextStep,
   summarizeVisitFlags,
 } from '../src/services/secondlookRules.js'
+import { INITIAL_OUTREACH_VISITS, EXTRA_CAMERA_VISITS } from '../src/services/secondlookData.js'
+
+test('browser key combinations and held keys never count as a decision shortcut', () => {
+  const key = { ctrlKey: false, metaKey: false, altKey: false, repeat: false }
+  assert.equal(isPlainShortcut(key), true)
+  for (const flag of Object.keys(key)) {
+    assert.equal(isPlainShortcut({ ...key, [flag]: true }), false, flag)
+  }
+})
 
 test('verticalCDR returns null when no optic disc is present', () => {
   const empty = [
@@ -59,4 +69,17 @@ test('getVisitNextStep and summarizeVisitFlags format clear clinical guidance', 
   assert.equal(getVisitNextStep('RETAKE', 'NO_REFERRAL').tone, 'warning')
   assert.equal(getVisitNextStep('GLAUCOMA_SUSPECT', 'NO_REFERRAL').tone, 'review')
   assert.equal(getVisitNextStep('NO_REFERRAL', 'NO_REFERRAL').tone, 'safe')
+})
+
+test('mockup photographs, outlines and values agree with each other', () => {
+  for (const visit of [...INITIAL_OUTREACH_VISITS, ...EXTRA_CAMERA_VISITS]) {
+    assert.equal(visit.rightEye.side, 'OD')
+    assert.equal(visit.leftEye.side, 'OS')
+    for (const eye of [visit.rightEye, visit.leftEye, visit.leftEye.retakeResult].filter(Boolean)) {
+      if (!eye.overlay) continue
+      // Unmirrored photograph: disc right of centre in a right eye, left of centre in a left eye.
+      assert.equal(eye.overlay.discCx > 50, eye.side === 'OD', `${visit.visitId} ${eye.side}`)
+      assert.ok(Math.abs(eye.overlay.cupRy / eye.overlay.discRy - eye.vcdr) < 0.005)
+    }
+  }
 })

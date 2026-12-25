@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react'
-import { Search, Upload, FileDown, ArrowRight, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { Search, FileDown, ArrowRight, RotateCcw } from 'lucide-react'
 import FundusViewer from './FundusViewer'
 import {
   OUTCOME_META,
@@ -21,7 +21,6 @@ export default function OutreachRoundView({
   onGoOnlineAndSync,
   onRetakeEye,
   onCaptureNewVisit,
-  onUploadCustomImage,
   onOpenInReview,
   onDownloadPDF,
   isExporting,
@@ -31,7 +30,6 @@ export default function OutreachRoundView({
   const [isScreeningNew, setIsScreeningNew] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [listFilter, setListFilter] = useState('all')
-  const fileInputRef = useRef(null)
 
   if (!selectedVisit) return null
 
@@ -69,8 +67,7 @@ export default function OutreachRoundView({
     const q = searchQuery.trim().toLowerCase()
     const matchesSearch =
       !q ||
-      visit.visitId.toLowerCase().includes(q) ||
-      visit.studyCode.toLowerCase().includes(q)
+      visit.visitId.toLowerCase().includes(q)
     if (!matchesSearch) return false
 
     const rOut = screenEye(visit.rightEye.quality, visit.rightEye.glaucomaScore, DEFAULT_GLAUCOMA_THRESHOLD, visit.rightEye.attempt)
@@ -95,24 +92,8 @@ export default function OutreachRoundView({
     }, 650)
   }
 
-  const handleFileChange = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    const reader = new FileReader()
-    reader.onload = () => {
-      setIsScreeningNew(true)
-      setTimeout(() => {
-        onUploadCustomImage(reader.result, file.name)
-        setIsScreeningNew(false)
-      }, 650)
-    }
-    reader.readAsDataURL(file)
-    event.target.value = ''
-  }
-
   const renderEyePanel = (eye, meta, outcomeCode, eyeKey) => {
     const hasVcdr = eye.vcdr !== null && eye.vcdr !== undefined
-    const vcdrPct = hasVcdr ? Math.min(100, Math.max(0, eye.vcdr * 100)) : 0
 
     return (
       <article className="sl-eye-panel" aria-labelledby={`eye-${eye.side}`}>
@@ -131,15 +112,6 @@ export default function OutreachRoundView({
               <div className="sl-vcdr-row">
                 <span>Vertical cup-to-disc ratio</span>
                 <strong className="is-tabular">{eye.vcdr.toFixed(2)}</strong>
-              </div>
-              <div className="sl-meter" aria-hidden="true">
-                <div className={`sl-meter-fill is-${meta.tone}`} style={{ width: `${vcdrPct}%` }} />
-                <span className="sl-meter-cut" style={{ left: `${DEFAULT_GLAUCOMA_THRESHOLD * 100}%` }} />
-              </div>
-              <div className="sl-meter-ticks">
-                <span>0.00</span>
-                <span>Threshold {DEFAULT_GLAUCOMA_THRESHOLD.toFixed(2)}</span>
-                <span>1.00</span>
               </div>
             </div>
           ) : (
@@ -180,30 +152,14 @@ export default function OutreachRoundView({
             >
               {isScreeningNew ? 'Screening...' : '+ Capture next'}
             </button>
-            <button
-              type="button"
-              className="sl-btn sl-btn-secondary sl-btn-icon"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isScreeningNew}
-              title="Upload fundus image from computer"
-              aria-label="Upload fundus image"
-            >
-              <Upload size={14} aria-hidden="true" />
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="sl-hidden-input"
-              onChange={handleFileChange}
-            />
           </div>
 
           <div className="sl-search">
             <Search size={13} className="sl-search-ic" aria-hidden="true" />
             <input
               type="search"
-              placeholder="Search Visit ID or code..."
+              aria-label="Search visits by ID"
+              placeholder="Search Visit ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -213,6 +169,7 @@ export default function OutreachRoundView({
             <button
               type="button"
               className={listFilter === 'all' ? 'is-active' : ''}
+              aria-pressed={listFilter === 'all'}
               onClick={() => setListFilter('all')}
             >
               All ({counts.all})
@@ -220,6 +177,7 @@ export default function OutreachRoundView({
             <button
               type="button"
               className={listFilter === 'flagged' ? 'is-active' : ''}
+              aria-pressed={listFilter === 'flagged'}
               onClick={() => setListFilter('flagged')}
             >
               Flagged ({counts.flagged})
@@ -227,6 +185,7 @@ export default function OutreachRoundView({
             <button
               type="button"
               className={listFilter === 'retake' ? 'is-active' : ''}
+              aria-pressed={listFilter === 'retake'}
               onClick={() => setListFilter('retake')}
             >
               Retake ({counts.retake})
@@ -234,7 +193,7 @@ export default function OutreachRoundView({
           </div>
         </div>
 
-        <div className="sl-worklist-rows" role="list">
+        <div className="sl-worklist-rows" role="group" aria-label="Visits">
           {filteredVisits.length === 0 ? (
             <p className="sl-list-empty">No matching patients.</p>
           ) : (
@@ -258,7 +217,6 @@ export default function OutreachRoundView({
                 <button
                   key={visit.visitId}
                   type="button"
-                  role="listitem"
                   className={`sl-row ${isSelected ? 'is-selected' : ''}`}
                   aria-current={isSelected ? 'true' : undefined}
                   onClick={() => onSelectVisit(visit.visitId)}
@@ -315,7 +273,7 @@ export default function OutreachRoundView({
               <span className="sl-age-label">Age {selectedVisit.age}</span>
             </h1>
             <p className="sl-visit-sub">
-              {selectedVisit.site} · Study {selectedVisit.studyCode} · Captured {selectedVisit.capturedAt} ({(selectedVisit.inferenceMs / 1000).toFixed(1)} s)
+              {selectedVisit.site} · Demo data · Captured {selectedVisit.capturedAt}
             </p>
           </div>
 
@@ -323,9 +281,10 @@ export default function OutreachRoundView({
             <button
               type="button"
               className={`sl-btn sl-btn-secondary sl-btn-sm ${showOverlay ? 'is-toggled' : ''}`}
+              aria-pressed={showOverlay}
               onClick={() => setShowOverlay((v) => !v)}
             >
-              {showOverlay ? 'Outlines: On' : 'Outlines: Off'}
+              Outlines
             </button>
             <button
               type="button"
@@ -357,13 +316,16 @@ export default function OutreachRoundView({
               </span>
             )}
           </div>
-          {nextStep.tone === 'review' && (
+          {nextStep.tone === 'review' && selectedVisit.syncStatus !== 'synced' && (
+            <span className="sl-dim-num">Reaches the review portal after sync</span>
+          )}
+          {nextStep.tone === 'review' && selectedVisit.syncStatus === 'synced' && (
             <button
               type="button"
               className="sl-btn sl-btn-primary sl-btn-sm"
               onClick={() => onOpenInReview(selectedVisit.visitId)}
             >
-              <span>Open in Review</span>
+              <span>View in review portal</span>
               <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}
@@ -379,6 +341,9 @@ export default function OutreachRoundView({
           <span><i className="sl-swatch is-disc" />White: optic disc outline</span>
           <span><i className="sl-swatch is-cup" />Blue dashes: optic cup outline</span>
         </div>
+        <p className="sl-mock-note">
+          Concept mockup: real fundus photographs with invented values and outlines. Not output from a working system.
+        </p>
       </section>
     </div>
   )

@@ -45,11 +45,11 @@ const ReportTemplate = ({ visit }) => {
           <p className="brand-subtitle">
             Community Glaucoma &amp; Media Opacity Screening Report
           </p>
+          <p className="brand-subtitle"><strong>CONCEPT MOCKUP:</strong> invented values, not output from a working system</p>
         </div>
         <div className="header-right">
           <p><strong>Date:</strong> {dateStr}</p>
           <p><strong>Time:</strong> {timeStr}</p>
-          <p><strong>Region:</strong> AP-Bangkok</p>
         </div>
       </div>
 
@@ -62,8 +62,8 @@ const ReportTemplate = ({ visit }) => {
             <p className="info-value">{visit.visitId}</p>
           </div>
           <div className="info-box">
-            <span className="info-label">STUDY CODE</span>
-            <p className="info-value">{visit.studyCode}</p>
+            <span className="info-label">DATA</span>
+            <p className="info-value">DEMO</p>
           </div>
           <div className="info-box">
             <span className="info-label">PATIENT AGE</span>

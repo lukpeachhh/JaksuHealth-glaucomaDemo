@@ -7,8 +7,30 @@ import {
   DEFAULT_GLAUCOMA_THRESHOLD,
   screenEye,
   needsOverread,
+  isPlainShortcut,
   summarizeVisitFlags,
 } from '../services/secondlookRules'
+
+const DEFAULT_CONTRAST = 100
+
+const hasVcdr = (eye) => eye.vcdr !== null && eye.vcdr !== undefined
+
+function renderResult(eye, meta) {
+  return (
+    <div className="sl-result" key={eye.side}>
+      <h2>AI result, {eye.label.toLowerCase()} ({eye.side})</h2>
+      <span className={`sl-pill is-${meta.tone}`}>{meta.label}</span>
+      {hasVcdr(eye) ? (
+        <div className="sl-summary-vcdr">
+          <span>Vertical cup-to-disc ratio</span>
+          <strong className="is-tabular">{eye.vcdr.toFixed(2)}</strong>
+        </div>
+      ) : (
+        <p className="sl-eye-reason">{eye.note}</p>
+      )}
+    </div>
+  )
+}
 
 export default function OphthalmologistReviewView({
   visits,
@@ -26,7 +48,7 @@ export default function OphthalmologistReviewView({
   const [showOverlay, setShowOverlay] = useState(true)
   const [zoomed, setZoomed] = useState(false)
   const [redFree, setRedFree] = useState(false)
-  const [contrast, setContrast] = useState(100)
+  const [contrast, setContrast] = useState(DEFAULT_CONTRAST)
   const [noteDrafts, setNoteDrafts] = useState({})
   const [undoBanner, setUndoBanner] = useState(null)
 
@@ -43,7 +65,7 @@ export default function OphthalmologistReviewView({
   const displayedQueue = baseQueue.filter((v) => {
     const q = searchQuery.trim().toLowerCase()
     if (!q) return true
-    return v.visitId.toLowerCase().includes(q) || v.studyCode.toLowerCase().includes(q)
+    return v.visitId.toLowerCase().includes(q)
   })
 
   const activeVisit =
@@ -54,7 +76,10 @@ export default function OphthalmologistReviewView({
 
   const handleSelectCase = useCallback(
     (visitId) => {
+      // Every case opens on the unmodified photograph.
       setZoomed(false)
+      setRedFree(false)
+      setContrast(DEFAULT_CONTRAST)
       onSelectVisit(visitId)
     },
     [onSelectVisit]
@@ -88,6 +113,7 @@ export default function OphthalmologistReviewView({
   useEffect(() => {
     if (!activeVisit) return
     const handleKeyDown = (event) => {
+      if (!isPlainShortcut(event)) return
       if (event.target.tagName === 'TEXTAREA' || event.target.tagName === 'INPUT') return
       if (event.key === '1') handleDecision('CALL_TO_HOSPITAL')
       else if (event.key === '2') handleDecision('NO_REFERRAL_NEEDED')
@@ -141,6 +167,9 @@ export default function OphthalmologistReviewView({
   const rightMeta = OUTCOME_META[rightOutcome]
   const leftMeta = OUTCOME_META[leftOutcome]
 
+  const otherEye = activeEyeSide === 'rightEye' ? activeVisit.leftEye : activeVisit.rightEye
+  const otherMeta = activeEyeSide === 'rightEye' ? leftMeta : rightMeta
+
   const handleUndo = () => {
     if (!undoBanner) return
     onUndoDecision(undoBanner.visitId, undoBanner.previousDecision)
@@ -150,7 +179,7 @@ export default function OphthalmologistReviewView({
 
   return (
     <div className="sl-shell">
-      {/* Left: Scalable Doctor Review Queue */}
+      {/* Left: Scalable review queue */}
       <aside className="sl-worklist" aria-label="Review queue">
         <div className="sl-worklist-top">
           <div className="sl-worklist-title">
@@ -164,17 +193,17 @@ export default function OphthalmologistReviewView({
             <Search size={13} className="sl-search-ic" aria-hidden="true" />
             <input
               type="search"
+              aria-label="Search visits by ID"
               placeholder="Search Visit ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
 
-          <div className="sl-filter-tabs" role="tablist">
+          <div className="sl-filter-tabs" role="group" aria-label="Filter review queue">
             <button
               type="button"
-              role="tab"
-              aria-selected={queueFilter === 'waiting'}
+              aria-pressed={queueFilter === 'waiting'}
               className={queueFilter === 'waiting' ? 'is-active' : ''}
               onClick={() => setQueueFilter('waiting')}
             >
@@ -182,8 +211,7 @@ export default function OphthalmologistReviewView({
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={queueFilter === 'reviewed'}
+              aria-pressed={queueFilter === 'reviewed'}
               className={queueFilter === 'reviewed' ? 'is-active' : ''}
               onClick={() => setQueueFilter('reviewed')}
             >
@@ -192,7 +220,7 @@ export default function OphthalmologistReviewView({
           </div>
         </div>
 
-        <div className="sl-worklist-rows" role="list">
+        <div className="sl-worklist-rows" role="group" aria-label="Cases">
           {displayedQueue.length === 0 ? (
             <p className="sl-list-empty">
               {queueFilter === 'waiting' ? 'No cases waiting.' : 'No decisions recorded yet.'}
@@ -214,7 +242,6 @@ export default function OphthalmologistReviewView({
                 <button
                   key={visit.visitId}
                   type="button"
-                  role="listitem"
                   className={`sl-row ${isSelected ? 'is-selected' : ''}`}
                   aria-current={isSelected ? 'true' : undefined}
                   onClick={() => handleSelectCase(visit.visitId)}
@@ -241,18 +268,6 @@ export default function OphthalmologistReviewView({
 
       {/* Right: Unified Dark Reading Workspace */}
       <section className="sl-workspace-main" aria-label="Case inspection and decision">
-        {undoBanner && (
-          <div className="sl-undo-bar" role="status">
-            <span>
-              Saved <strong>{undoBanner.decisionLabel}</strong> for {undoBanner.visitId}
-            </span>
-            <button type="button" className="sl-undo-btn" onClick={handleUndo}>
-              <Undo2 size={12} aria-hidden="true" />
-              <span>Undo</span>
-            </button>
-          </div>
-        )}
-
         <div className="sl-visit-head">
           <div>
             <h1>
@@ -261,7 +276,7 @@ export default function OphthalmologistReviewView({
               <span className="sl-age-label">Age {activeVisit.age}</span>
             </h1>
             <p className="sl-visit-sub">
-              {activeVisit.site} · Study {activeVisit.studyCode} · Captured {activeVisit.capturedAt}
+              {activeVisit.site} · Demo data · Captured {activeVisit.capturedAt}
             </p>
           </div>
 
@@ -269,6 +284,7 @@ export default function OphthalmologistReviewView({
             <button
               type="button"
               className={viewMode === 'single' && activeEyeSide === 'rightEye' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'single' && activeEyeSide === 'rightEye'}
               onClick={() => {
                 setViewMode('single')
                 setEyeSelectionByVisit((prev) => ({ ...prev, [activeVisit.visitId]: 'rightEye' }))
@@ -280,6 +296,7 @@ export default function OphthalmologistReviewView({
             <button
               type="button"
               className={viewMode === 'single' && activeEyeSide === 'leftEye' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'single' && activeEyeSide === 'leftEye'}
               onClick={() => {
                 setViewMode('single')
                 setEyeSelectionByVisit((prev) => ({ ...prev, [activeVisit.visitId]: 'leftEye' }))
@@ -291,6 +308,7 @@ export default function OphthalmologistReviewView({
             <button
               type="button"
               className={viewMode === 'compare' ? 'is-active' : ''}
+              aria-pressed={viewMode === 'compare'}
               onClick={() => {
                 setZoomed(false)
                 setViewMode('compare')
@@ -311,7 +329,6 @@ export default function OphthalmologistReviewView({
                   showOverlay={showOverlay}
                   redFree={redFree}
                   contrast={contrast}
-                  active={activeEyeSide === 'rightEye'}
                   onClick={() => {
                     setEyeSelectionByVisit((prev) => ({ ...prev, [activeVisit.visitId]: 'rightEye' }))
                     setViewMode('single')
@@ -322,7 +339,6 @@ export default function OphthalmologistReviewView({
                   showOverlay={showOverlay}
                   redFree={redFree}
                   contrast={contrast}
-                  active={activeEyeSide === 'leftEye'}
                   onClick={() => {
                     setEyeSelectionByVisit((prev) => ({ ...prev, [activeVisit.visitId]: 'leftEye' }))
                     setViewMode('single')
@@ -344,25 +360,31 @@ export default function OphthalmologistReviewView({
                 <button
                   type="button"
                   className={`sl-tool-btn ${showOverlay ? 'is-active' : ''}`}
+                  aria-pressed={showOverlay}
+                  aria-keyshortcuts="o"
                   onClick={() => setShowOverlay((v) => !v)}
                 >
-                  Outlines
+                  Outlines <kbd aria-hidden="true">O</kbd>
                 </button>
                 {viewMode === 'single' && (
                   <button
                     type="button"
                     className={`sl-tool-btn ${zoomed ? 'is-active' : ''}`}
+                    aria-pressed={zoomed}
+                    aria-keyshortcuts="z"
                     onClick={() => setZoomed((v) => !v)}
                   >
-                    {zoomed ? 'Reset zoom' : 'Zoom disc'}
+                    Zoom disc <kbd aria-hidden="true">Z</kbd>
                   </button>
                 )}
                 <button
                   type="button"
                   className={`sl-tool-btn ${redFree ? 'is-active' : ''}`}
+                  aria-pressed={redFree}
+                  aria-keyshortcuts="r"
                   onClick={() => setRedFree((v) => !v)}
                 >
-                  Red-Free
+                  Red-free <kbd aria-hidden="true">R</kbd>
                 </button>
                 <label className="sl-slider">
                   <span>Contrast</span>
@@ -373,7 +395,17 @@ export default function OphthalmologistReviewView({
                     value={contrast}
                     onChange={(e) => setContrast(Number(e.target.value))}
                   />
+                  <output className="is-tabular">{contrast}%</output>
                 </label>
+                <button
+                  type="button"
+                  className="sl-tool-btn"
+                  aria-label="Reset contrast"
+                  disabled={contrast === DEFAULT_CONTRAST}
+                  onClick={() => setContrast(DEFAULT_CONTRAST)}
+                >
+                  Reset
+                </button>
               </div>
 
               <div className="sl-legend-row">
@@ -386,61 +418,57 @@ export default function OphthalmologistReviewView({
           {/* Decision Column */}
           <div className="sl-review-decision">
             <div className="sl-summary-card">
-              <div className="sl-summary-head">
-                <span>AI result</span>
-                <span className={`sl-pill is-${currentMeta.tone}`}>{currentMeta.label}</span>
-              </div>
-
-              {currentEye.vcdr !== null && currentEye.vcdr !== undefined ? (
-                <div className="sl-summary-vcdr">
-                  <span>Vertical cup-to-disc ratio</span>
-                  <strong className="is-tabular">{currentEye.vcdr.toFixed(2)}</strong>
-                </div>
+              {viewMode === 'compare' ? (
+                <>
+                  {renderResult(activeVisit.rightEye, rightMeta)}
+                  {renderResult(activeVisit.leftEye, leftMeta)}
+                </>
               ) : (
-                <p className="sl-eye-reason">{currentEye.note}</p>
+                <>
+                  {renderResult(currentEye, currentMeta)}
+                  <div className="sl-other-eye">
+                    <span>{otherEye.label} ({otherEye.side})</span>
+                    <strong className="is-tabular">
+                      {otherMeta.shortLabel}
+                      {hasVcdr(otherEye) && `, ${otherEye.vcdr.toFixed(2)}`}
+                    </strong>
+                  </div>
+                </>
               )}
-
-              <div className="sl-bilateral-mini">
-                <div>
-                  <span>Right (OD)</span>
-                  <strong className="is-tabular">
-                    {rightMeta.shortLabel}
-                    {activeVisit.rightEye.vcdr !== null ? ` · ${activeVisit.rightEye.vcdr.toFixed(2)}` : ''}
-                  </strong>
-                </div>
-                <div>
-                  <span>Left (OS)</span>
-                  <strong className="is-tabular">
-                    {leftMeta.shortLabel}
-                    {activeVisit.leftEye.vcdr !== null ? ` · ${activeVisit.leftEye.vcdr.toFixed(2)}` : ''}
-                  </strong>
-                </div>
-              </div>
             </div>
 
             <div className="sl-decision-stack" role="group" aria-label="Doctor decision">
               <button
                 type="button"
                 className={`sl-decide-btn is-primary ${activeVisit.decision === 'CALL_TO_HOSPITAL' ? 'is-chosen' : ''}`}
+                aria-pressed={activeVisit.decision === 'CALL_TO_HOSPITAL'}
+                aria-keyshortcuts="1"
                 onClick={() => handleDecision('CALL_TO_HOSPITAL')}
               >
-                Call patient to hospital
+                <span>Call patient to hospital</span>
+                <kbd aria-hidden="true">1</kbd>
               </button>
 
               <button
                 type="button"
                 className={`sl-decide-btn is-secondary ${activeVisit.decision === 'NO_REFERRAL_NEEDED' ? 'is-chosen' : ''}`}
+                aria-pressed={activeVisit.decision === 'NO_REFERRAL_NEEDED'}
+                aria-keyshortcuts="2"
                 onClick={() => handleDecision('NO_REFERRAL_NEEDED')}
               >
-                No referral needed
+                <span>No referral needed</span>
+                <kbd aria-hidden="true">2</kbd>
               </button>
 
               <button
                 type="button"
                 className={`sl-decide-btn is-secondary ${activeVisit.decision === 'IMAGE_NOT_USABLE' ? 'is-chosen' : ''}`}
+                aria-pressed={activeVisit.decision === 'IMAGE_NOT_USABLE'}
+                aria-keyshortcuts="3"
                 onClick={() => handleDecision('IMAGE_NOT_USABLE')}
               >
-                Image not usable
+                <span>Image not usable</span>
+                <kbd aria-hidden="true">3</kbd>
               </button>
             </div>
 
@@ -484,6 +512,20 @@ export default function OphthalmologistReviewView({
             </p>
           </div>
         </div>
+        <p className="sl-mock-note">
+          Concept mockup: real fundus photographs with invented values and outlines. Not output from a working system.
+        </p>
+        {undoBanner && (
+          <div className="sl-undo-bar" role="status">
+            <span>
+              Saved <strong>{undoBanner.decisionLabel}</strong> for {undoBanner.visitId}
+            </span>
+            <button type="button" className="sl-undo-btn" onClick={handleUndo}>
+              <Undo2 size={12} aria-hidden="true" />
+              <span>Undo</span>
+            </button>
+          </div>
+        )}
       </section>
     </div>
   )

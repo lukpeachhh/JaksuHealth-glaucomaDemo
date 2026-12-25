@@ -9,7 +9,6 @@ export default function FundusViewer({
   redFree = false,
   contrast = 100,
   onClick,
-  active = false,
 }) {
   if (!eye) {
     return (
@@ -43,7 +42,7 @@ export default function FundusViewer({
 
   return (
     <div
-      className={`sl-viewport ${onClick ? 'is-clickable' : ''} ${active ? 'is-active' : ''}`}
+      className={`sl-viewport ${onClick ? 'is-clickable' : ''}`}
       onClick={onClick}
     >
       <div className="sl-viewport-stage" style={stageStyle}>
@@ -62,6 +61,7 @@ export default function FundusViewer({
             className="sl-viewport-svg"
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
+            role="img"
             aria-label="Optic disc and cup outlines"
           >
             <ellipse
@@ -71,7 +71,8 @@ export default function FundusViewer({
               ry={overlay.discRy}
               fill="none"
               stroke="#ffffff"
-              strokeWidth={zoomed ? '0.42' : '0.72'}
+              strokeWidth={zoomed ? 0.9 : 2}
+              vectorEffect="non-scaling-stroke"
             />
             <ellipse
               cx={overlay.cupCx}
@@ -80,8 +81,9 @@ export default function FundusViewer({
               ry={overlay.cupRy}
               fill="none"
               stroke="#60a5fa"
-              strokeWidth={zoomed ? '0.42' : '0.72'}
-              strokeDasharray={zoomed ? '0.9 0.65' : '1.4 0.95'}
+              strokeWidth={zoomed ? 0.9 : 2}
+              strokeDasharray={zoomed ? '1.8 1.4' : '4 3'}
+              vectorEffect="non-scaling-stroke"
             />
           </svg>
         )}
